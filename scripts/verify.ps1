@@ -9,8 +9,8 @@ function Invoke-Gate([string]$Name, [scriptblock]$Command) {
     }
 }
 
-Invoke-Gate "Ruff Format Check" { .venv\Scripts\ruff.exe format --check services tests benchmarks }
-Invoke-Gate "Ruff Lint Check" { .venv\Scripts\ruff.exe check services tests benchmarks }
+Invoke-Gate "Ruff Format Check" { .venv\Scripts\ruff.exe format --check services tests benchmarks scripts }
+Invoke-Gate "Ruff Lint Check" { .venv\Scripts\ruff.exe check services tests benchmarks scripts }
 Invoke-Gate "Mypy Strict Check" { .venv\Scripts\mypy.exe services }
 Invoke-Gate "Pytest Suite (>=85% Coverage)" { .venv\Scripts\pytest.exe --cov-fail-under=85 }
 Invoke-Gate "OWASP LLM01 Red-Team Eval" { .venv\Scripts\python.exe benchmarks/redteam/run_eval.py }

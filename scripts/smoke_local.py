@@ -51,12 +51,14 @@ async def verify_stack(
     guardrails_url: str,
     primary_url: str,
     secondary_url: str,
+    gateway_only: bool = False,
 ) -> None:
     """Exercise health, auth, Guardrails block, SSE streaming, Spot failover, and FinOps metrics."""
     async with httpx.AsyncClient(timeout=15.0) as client:
-        await _wait_healthy(client, f"{primary_url}/healthz", "vLLM Primary")
-        await _wait_healthy(client, f"{secondary_url}/healthz", "vLLM Secondary")
-        await _wait_healthy(client, f"{guardrails_url}/healthz", "NeMo Guardrails")
+        if not gateway_only:
+            await _wait_healthy(client, f"{primary_url}/healthz", "vLLM Primary")
+            await _wait_healthy(client, f"{secondary_url}/healthz", "vLLM Secondary")
+            await _wait_healthy(client, f"{guardrails_url}/healthz", "NeMo Guardrails")
         await _wait_healthy(client, f"{gateway_url}/healthz", "AI Gateway")
 
         ready = await client.get(f"{gateway_url}/readyz")
@@ -118,29 +120,30 @@ async def verify_stack(
         )
 
         # 4. Inject GPU Spot preemption (503) on primary -> verify automatic failover
-        fault_resp = await client.post(
-            f"{primary_url}/admin/fault",
-            json={"inject_http_503": True},
-        )
-        assert fault_resp.status_code == 200
+        if not gateway_only:
+            fault_resp = await client.post(
+                f"{primary_url}/admin/fault",
+                json={"inject_http_503": True},
+            )
+            assert fault_resp.status_code == 200
 
-        failover = await client.post(
-            f"{gateway_url}/v1/chat/completions",
-            headers=headers,
-            json={
-                "model": "llama-3.1-8b-instruct",
-                "messages": [{"role": "user", "content": "Test Spot preemption failover."}],
-            },
-        )
-        assert failover.status_code == 200, failover.text
-        assert failover.headers["X-Failover-Triggered"] == "true"
-        print(
-            f"[PASS] Spot 503 failover succeeded -> {failover.headers['X-Target-Served']} "
-            f"(cost=${failover.headers['X-Estimated-Cost-USD']})"
-        )
+            failover = await client.post(
+                f"{gateway_url}/v1/chat/completions",
+                headers=headers,
+                json={
+                    "model": "llama-3.1-8b-instruct",
+                    "messages": [{"role": "user", "content": "Test Spot preemption failover."}],
+                },
+            )
+            assert failover.status_code == 200, failover.text
+            assert failover.headers["X-Failover-Triggered"] == "true"
+            print(
+                f"[PASS] Spot 503 failover succeeded -> {failover.headers['X-Target-Served']} "
+                f"(cost=${failover.headers['X-Estimated-Cost-USD']})"
+            )
 
-        # Reset fault injection cleanly
-        await client.post(f"{primary_url}/admin/fault", json={"inject_http_503": False})
+            # Reset fault injection cleanly
+            await client.post(f"{primary_url}/admin/fault", json={"inject_http_503": False})
 
         # 5. Verify FinOps usage & Prometheus telemetry endpoints
         usage = await client.get(f"{gateway_url}/v1/finops/usage/{TENANT_ID}", headers=headers)
@@ -149,13 +152,19 @@ async def verify_stack(
 
         metrics = await client.get(f"{gateway_url}/metrics")
         assert "gateway_requests_total" in metrics.text
-        assert "gateway_failovers_total" in metrics.text
+        if not gateway_only:
+            assert "gateway_failovers_total" in metrics.text
         print("[PASS] Prometheus metrics exposed on /metrics")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify running Enterprise LLMOps stack")
     parser.add_argument("--launch", action="store_true", help="Launch local uvicorn services")
+    parser.add_argument(
+        "--gateway-only",
+        action="store_true",
+        help="Skip direct simulator/guardrails admin checks (for EKS port-forward verification)",
+    )
     parser.add_argument("--gateway-url", default="http://127.0.0.1:8080")
     parser.add_argument("--guardrails-url", default="http://127.0.0.1:8081")
     parser.add_argument("--primary-url", default="http://127.0.0.1:8001")
@@ -269,6 +278,7 @@ def main() -> int:
                 guardrails_url=guardrails_url,
                 primary_url=primary_url,
                 secondary_url=secondary_url,
+                gateway_only=args.gateway_only,
             )
         )
         print(f"\nALL LIVE VERIFICATION CHECKS PASSED in {time.perf_counter() - started:.2f}s")

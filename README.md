@@ -53,11 +53,16 @@ flowchart TD
 
 ## Quick Start in 3 Commands (Local Simulation & Verification)
 
-### Option A: Python Dev & Verification Suite (No Docker/GPU Required)
+### Option A: Python Dev & Live Verification Suite (No Docker/GPU Required)
 ```bash
 uv sync --extra dev
-uv run pytest
+uv run pytest --cov-fail-under=85
 uv run python benchmarks/redteam/run_eval.py
+uv run python scripts/smoke_local.py --launch
+```
+On Windows PowerShell, you can run all lint, type, coverage, and red-team gates via:
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 ```
 
 ### Option B: Full Multi-Container Stack (Gateway + Guardrails + vLLM Simulators + OTel + Prometheus + Grafana)
@@ -96,12 +101,18 @@ Inspect FinOps usage & Grafana:
    cp terraform.tfvars.example terraform.tfvars
    terraform init && terraform apply
    ```
-2. **Apply Karpenter GPU Spot NodePools & KServe InferenceServices:**
+2. **Apply Karpenter GPU Spot NodePools, KServe InferenceServices & Network Policies:**
    ```bash
    kubectl apply -f infra/kserve/namespace.yaml
    kubectl apply -f infra/karpenter/
    kubectl apply -f infra/kserve/
    kubectl apply -f infra/helm/k8s-app-deployments.yaml
+   kubectl apply -f observability/prometheus/servicemonitors.yaml
+   ```
+   Then port-forward `ai-gateway` and verify live traffic:
+   ```bash
+   kubectl port-forward svc/ai-gateway -n llm-inference 8080:80
+   python scripts/smoke_local.py --gateway-url http://localhost:8080 --gateway-only
    ```
 3. **Deploy Observability (OTel Collector + Langfuse v3):**
    ```bash

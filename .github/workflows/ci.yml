@@ -20,8 +20,8 @@ jobs:
           uv sync --locked --extra dev
       - name: Ruff lint and format check
         run: |
-          uv run ruff check services tests benchmarks
-          uv run ruff format --check services tests benchmarks
+          uv run ruff check services tests benchmarks scripts
+          uv run ruff format --check services tests benchmarks scripts
       - name: Mypy strict type check
         run: uv run mypy services
       - name: Pytest unit & integration suite
