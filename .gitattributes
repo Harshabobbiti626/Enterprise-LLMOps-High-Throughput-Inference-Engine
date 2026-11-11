@@ -1,0 +1,14 @@
+* text=auto
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.tf text eol=lf
+*.tfvars.example text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.js text eol=lf
+*.co text eol=lf
+Dockerfile text eol=lf
+Makefile text eol=lf
+*.ps1 text eol=crlf
+

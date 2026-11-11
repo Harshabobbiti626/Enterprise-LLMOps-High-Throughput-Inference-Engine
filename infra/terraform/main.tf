@@ -21,10 +21,10 @@ module "vpc" {
   private_subnets = [for idx, _ in local.azs : cidrsubnet(var.vpc_cidr, 4, idx)]
   public_subnets  = [for idx, _ in local.azs : cidrsubnet(var.vpc_cidr, 4, idx + 4)]
 
-  enable_nat_gateway     = true
-  single_nat_gateway     = var.environment != "prod"
-  enable_dns_hostnames   = true
-  enable_dns_support     = true
+  enable_nat_gateway   = true
+  single_nat_gateway   = var.environment != "prod"
+  enable_dns_hostnames = true
+  enable_dns_support   = true
 
   public_subnet_tags = {
     "kubernetes.io/role/elb" = 1
@@ -170,6 +170,9 @@ module "karpenter" {
   enable_v1_permissions           = true
   enable_pod_identity             = true
   create_pod_identity_association = true
+  namespace                       = "kube-system"
+  service_account                 = "karpenter"
+  node_iam_role_use_name_prefix   = false
   node_iam_role_name              = "KarpenterNodeRole-${var.cluster_name}"
 
   node_iam_role_additional_policies = {
@@ -216,7 +219,7 @@ resource "helm_release" "karpenter" {
         interruptionQueue = module.karpenter.queue_name
       }
       serviceAccount = {
-        name = module.karpenter.service_account
+        name = "karpenter"
       }
     })
   ]
