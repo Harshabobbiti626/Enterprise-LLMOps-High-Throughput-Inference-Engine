@@ -67,6 +67,13 @@ async def test_gateway_operational_endpoints_and_error_contracts(
         assert (await client.get("/healthz")).status_code == 200
         assert (await client.get("/readyz")).json()["models_loaded"] == 3
         assert "gateway_requests_total" in (await client.get("/metrics")).text
+        dash = await client.get("/dashboard")
+        assert dash.status_code == 200
+        assert "Enterprise LLMOps" in dash.text
+        summary = await client.get("/v1/observability/summary")
+        assert summary.status_code == 200
+        assert "services" in summary.json()
+        assert "tenants" in summary.json()
 
         models = await client.get("/v1/models", headers=batch_headers)
         assert models.status_code == 200

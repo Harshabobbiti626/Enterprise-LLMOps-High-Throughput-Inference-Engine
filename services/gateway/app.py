@@ -9,12 +9,13 @@ from typing import Any
 import httpx
 import redis.asyncio as aioredis
 from fastapi import FastAPI, Header, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from services.gateway.budget import BudgetStore, InMemoryBudgetStore, RedisBudgetStore
 from services.gateway.circuit_breaker import CircuitBreakerRegistry
 from services.gateway.config import GatewayRegistry, GatewaySettings, load_gateway_registry
+from services.gateway.dashboard import DASHBOARD_HTML, collect_observability_summary
 from services.gateway.router import FailoverRouter, GuardrailsClient
 from services.guardrails.engine import GuardrailEngine
 from services.shared.errors import (
@@ -119,6 +120,20 @@ def create_app(
     @app.get("/metrics")
     async def metrics() -> Response:
         return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+    @app.get("/dashboard", response_class=HTMLResponse)
+    async def dashboard() -> HTMLResponse:
+        return HTMLResponse(content=DASHBOARD_HTML)
+
+    @app.get("/v1/observability/summary")
+    async def observability_summary() -> dict[str, Any]:
+        return await collect_observability_summary(
+            http_client=client,
+            settings=cfg,
+            route_registry=route_registry,
+            budget_store=store,
+            breakers=breakers,
+        )
 
     @app.get("/v1/models")
     async def list_models(authorization: str | None = Header(default=None)) -> dict[str, Any]:
