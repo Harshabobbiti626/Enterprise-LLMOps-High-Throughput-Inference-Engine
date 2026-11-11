@@ -204,12 +204,12 @@ provider "kubernetes" {
 }
 
 resource "helm_release" "karpenter" {
-  namespace        = "kube-system"
-  name             = "karpenter"
-  repository       = "oci://public.ecr.aws/karpenter"
-  chart            = "karpenter"
-  version          = var.karpenter_version
-  wait             = true
+  namespace  = "kube-system"
+  name       = "karpenter"
+  repository = "oci://public.ecr.aws/karpenter"
+  chart      = "karpenter"
+  version    = var.karpenter_version
+  wait       = true
 
   values = [
     yamlencode({
