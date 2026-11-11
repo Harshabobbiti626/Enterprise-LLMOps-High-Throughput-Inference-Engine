@@ -79,3 +79,13 @@ def test_karpenter_and_kserve_production_invariants() -> None:
         d["kind"] == "PodDisruptionBudget" and d["metadata"]["name"] == "ai-gateway-pdb"
         for d in k8s_apps
     )
+
+
+def test_dockerfiles_copy_readme_and_run_non_root() -> None:
+    dockerfiles = list((ROOT / "services").glob("*/Dockerfile"))
+    assert len(dockerfiles) == 3
+    for dockerfile in dockerfiles:
+        text = dockerfile.read_text(encoding="utf-8")
+        assert "README.md" in text, f"{dockerfile} must copy README.md for hatchling wheel build"
+        assert "USER appuser" in text, f"{dockerfile} must run as non-root appuser"
+        assert "HEALTHCHECK" in text, f"{dockerfile} should declare a HEALTHCHECK"
