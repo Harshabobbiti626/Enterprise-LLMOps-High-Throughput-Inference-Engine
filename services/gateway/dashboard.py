@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+from collections import deque
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,48 @@ _METRIC_LINE_RE = re.compile(
     r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(?:\{([^}]*)\})?\s+([-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)$"
 )
 DASHBOARD_HTML = (Path(__file__).parent / "static" / "dashboard.html").read_text(encoding="utf-8")
+
+
+class TelemetryEventBuffer:
+    """Bounded in-memory ring buffer storing recent requests, blocks, and failovers."""
+
+    def __init__(self, maxlen: int = 25) -> None:
+        self._events: deque[dict[str, Any]] = deque(maxlen=maxlen)
+
+    def record(
+        self,
+        *,
+        event_type: str,
+        model: str,
+        tenant_id: str,
+        target: str,
+        status_code: int,
+        failover: bool,
+        ttft_ms: float | None = None,
+        tps: float | None = None,
+        tokens: int = 0,
+        cost_usd: float = 0.0,
+        trace_id: str | None = None,
+    ) -> None:
+        self._events.appendleft(
+            {
+                "timestamp": datetime.now(UTC).strftime("%H:%M:%S"),
+                "event_type": event_type,
+                "model": model,
+                "tenant_id": tenant_id,
+                "target": target,
+                "status_code": status_code,
+                "failover": failover,
+                "ttft_ms": round(ttft_ms, 2) if ttft_ms is not None else None,
+                "tps": round(tps, 2) if tps is not None else None,
+                "tokens": tokens,
+                "cost_usd": round(cost_usd, 8),
+                "trace_id": trace_id or "",
+            }
+        )
+
+    def list_recent(self) -> list[dict[str, Any]]:
+        return list(self._events)
 
 
 def parse_prometheus_text(raw: str) -> list[tuple[str, str, float]]:
@@ -63,6 +107,7 @@ async def collect_observability_summary(
     route_registry: GatewayRegistry,
     budget_store: BudgetStore,
     breakers: CircuitBreakerRegistry,
+    event_buffer: TelemetryEventBuffer | None = None,
 ) -> dict[str, Any]:
     """Aggregate live metrics, circuit breaker states, and downstream vLLM/Guardrails health."""
     seen_targets: dict[str, str] = {}
@@ -75,8 +120,13 @@ async def collect_observability_summary(
 
     upstream_status: list[dict[str, Any]] = []
     breaker_snapshot = breakers.snapshot()
+    probe_cache: dict[tuple[str, bool], dict[str, Any]] = {}
 
-    async def _probe_service(name: str, base_url: str, *, is_vllm: bool) -> dict[str, Any]:
+    async def _probe_base(base_url: str, *, is_vllm: bool) -> dict[str, Any]:
+        cache_key = (base_url, is_vllm)
+        if cache_key in probe_cache:
+            return probe_cache[cache_key]
+
         healthy = False
         kv_cache = None
         gen_tokens = 0.0
@@ -104,23 +154,36 @@ async def collect_observability_summary(
         except httpx.HTTPError:
             pass
 
-        return {
-            "name": name,
-            "base_url": base_url,
+        result = {
             "healthy": healthy,
-            "circuit_state": breaker_snapshot.get(name, "closed"),
             "kv_cache_pct": kv_cache,
             "generation_tokens": int(gen_tokens),
             "running_requests": int(running),
             "guardrail_checks": int(guardrail_checks),
         }
+        probe_cache[cache_key] = result
+        return result
 
-    guard_probe = await _probe_service(
-        "nemo-guardrails", settings.guardrails_url.rstrip("/"), is_vllm=False
+    guard_base = settings.guardrails_url.rstrip("/")
+    guard_probe = await _probe_base(guard_base, is_vllm=False)
+    upstream_status.append(
+        {
+            "name": "nemo-guardrails",
+            "base_url": guard_base,
+            "circuit_state": "closed",
+            **guard_probe,
+        }
     )
-    upstream_status.append(guard_probe)
     for t_name, t_base in seen_targets.items():
-        upstream_status.append(await _probe_service(t_name, t_base, is_vllm=True))
+        probe = await _probe_base(t_base, is_vllm=True)
+        upstream_status.append(
+            {
+                "name": t_name,
+                "base_url": t_base,
+                "circuit_state": breaker_snapshot.get(t_name, "closed"),
+                **probe,
+            }
+        )
 
     tenant_snapshots = [
         (await budget_store.get_usage(policy)).model_dump()
@@ -130,6 +193,7 @@ async def collect_observability_summary(
     return {
         "gateway": {
             "status": "healthy",
+            "environment": settings.environment,
             "requests_total": int(_sum_local_metric("gateway_requests_total")),
             "failovers_total": int(_sum_local_metric("gateway_failovers_total")),
             "guardrail_blocks_total": int(_sum_local_metric("gateway_guardrail_blocks_total")),
@@ -141,4 +205,5 @@ async def collect_observability_summary(
         "services": upstream_status,
         "tenants": tenant_snapshots,
         "models": list(route_registry.models.keys()),
+        "recent_events": event_buffer.list_recent() if event_buffer is not None else [],
     }

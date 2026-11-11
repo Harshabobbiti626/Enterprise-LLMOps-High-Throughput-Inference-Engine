@@ -74,6 +74,33 @@ async def test_gateway_operational_endpoints_and_error_contracts(
         assert summary.status_code == 200
         assert "services" in summary.json()
         assert "tenants" in summary.json()
+        assert "recent_events" in summary.json()
+
+        fault_ok = await client.post(
+            "/v1/observability/fault",
+            json={"inject_http_503": False},
+        )
+        assert fault_ok.status_code == 200
+
+        prod_settings = GatewaySettings(
+            environment="production",
+            budget_store_backend="memory",
+            guardrails_url="http://guardrails:8081",
+        )
+        prod_app = create_gateway_app(
+            settings=prod_settings,
+            registry=load_gateway_registry(Path("config/gateway-routes.yaml")),
+            budget_store=InMemoryBudgetStore(),
+            http_client=outbound,
+        )
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=prod_app),  # type: ignore[arg-type]
+            base_url="http://prod-gw",
+        ) as prod_client:
+            prod_fault = await prod_client.post(
+                "/v1/observability/fault", json={"inject_http_503": True}
+            )
+            assert prod_fault.status_code == 403
 
         models = await client.get("/v1/models", headers=batch_headers)
         assert models.status_code == 200

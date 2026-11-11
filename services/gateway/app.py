@@ -15,13 +15,18 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from services.gateway.budget import BudgetStore, InMemoryBudgetStore, RedisBudgetStore
 from services.gateway.circuit_breaker import CircuitBreakerRegistry
 from services.gateway.config import GatewayRegistry, GatewaySettings, load_gateway_registry
-from services.gateway.dashboard import DASHBOARD_HTML, collect_observability_summary
+from services.gateway.dashboard import (
+    DASHBOARD_HTML,
+    TelemetryEventBuffer,
+    collect_observability_summary,
+)
 from services.gateway.router import FailoverRouter, GuardrailsClient
 from services.guardrails.engine import GuardrailEngine
 from services.shared.errors import (
     AuthenticationError,
     AuthorizationError,
     ModelNotFoundError,
+    UpstreamUnavailableError,
     register_exception_handlers,
 )
 from services.shared.schemas import ChatCompletionRequest, TenantPolicy, TenantUsageSnapshot
@@ -69,6 +74,7 @@ def create_app(
         limits=httpx.Limits(max_connections=256, max_keepalive_connections=64),
         timeout=cfg.gateway_request_timeout_seconds,
     )
+    event_buffer = TelemetryEventBuffer(maxlen=25)
     guard_client = GuardrailsClient(client, cfg, local_engine=guardrail_engine)
     router = FailoverRouter(
         http_client=client,
@@ -76,6 +82,7 @@ def create_app(
         budget_store=store,
         circuit_breakers=breakers,
         guardrails=guard_client,
+        event_buffer=event_buffer,
     )
 
     @asynccontextmanager
@@ -133,7 +140,26 @@ def create_app(
             route_registry=route_registry,
             budget_store=store,
             breakers=breakers,
+            event_buffer=event_buffer,
         )
+
+    @app.post("/v1/observability/fault")
+    async def toggle_local_fault(payload: dict[str, Any]) -> dict[str, Any]:
+        """Allow local/dev dashboard chaos testing against simulator primary target."""
+        if cfg.environment.lower() not in {"local", "local-docker", "dev", "test"}:
+            raise AuthorizationError("Fault injection proxy is disabled in production.")
+        default_route = next(iter(route_registry.models.values()))
+        primary_base = default_route.targets[0].base_url.rstrip("/")
+        if primary_base.endswith("/v1"):
+            primary_base = primary_base[:-3]
+        try:
+            resp = await client.post(f"{primary_base}/admin/fault", json=payload, timeout=2.0)
+            resp.raise_for_status()
+            return dict(resp.json())
+        except httpx.HTTPError as exc:
+            raise UpstreamUnavailableError(
+                f"Failed to toggle simulator fault at {primary_base}: {exc}"
+            ) from exc
 
     @app.get("/v1/models")
     async def list_models(authorization: str | None = Header(default=None)) -> dict[str, Any]:

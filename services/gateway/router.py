@@ -36,7 +36,12 @@ from services.shared.schemas import (
     TokenUsage,
     UpstreamTargetConfig,
 )
-from services.shared.telemetry import get_tracer, inject_trace_headers, set_genai_span_attributes
+from services.shared.telemetry import (
+    current_trace_id_hex,
+    get_tracer,
+    inject_trace_headers,
+    set_genai_span_attributes,
+)
 
 _TRACER = get_tracer(__name__)
 
@@ -175,12 +180,14 @@ class FailoverRouter:
         budget_store: BudgetStore,
         circuit_breakers: CircuitBreakerRegistry,
         guardrails: GuardrailsClient,
+        event_buffer: Any | None = None,
     ) -> None:
         self._http = http_client
         self._settings = settings
         self._budgets = budget_store
         self._breakers = circuit_breakers
         self._guardrails = guardrails
+        self._event_buffer = event_buffer
 
     async def prepare_request(
         self,
@@ -225,6 +232,16 @@ class FailoverRouter:
                 GATEWAY_GUARDRAIL_BLOCKS_TOTAL.labels(
                     phase="input", tenant_id=tenant.tenant_id
                 ).inc()
+                if self._event_buffer is not None:
+                    self._event_buffer.record(
+                        event_type="guardrail_blocked",
+                        model=req.model,
+                        tenant_id=tenant.tenant_id,
+                        target="nemo-guardrails",
+                        status_code=400,
+                        failover=False,
+                        trace_id=current_trace_id_hex(),
+                    )
                 await self._budgets.reconcile(
                     tenant,
                     reserved_tokens=est_tokens,
@@ -666,6 +683,21 @@ class FailoverRouter:
         ).inc(cost.effective_billed_usd)
         if cost.spot_savings_usd > 0:
             GATEWAY_SPOT_SAVINGS_USD_TOTAL.labels(model=model).inc(cost.spot_savings_usd)
+
+        if self._event_buffer is not None:
+            self._event_buffer.record(
+                event_type="completion",
+                model=model,
+                tenant_id=tenant.tenant_id,
+                target=target.name,
+                status_code=200,
+                failover=failover_triggered,
+                ttft_ms=ttft_ms,
+                tps=tps,
+                tokens=usage.total_tokens,
+                cost_usd=cost.effective_billed_usd,
+                trace_id=current_trace_id_hex(),
+            )
 
         from opentelemetry import trace
 

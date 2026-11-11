@@ -15,6 +15,7 @@
       --warn: #f59e0b;
       --err: #ef4444;
       --accent: #38bdf8;
+      --purple: #a78bfa;
     }
     * { box-sizing: border-box; }
     body {
@@ -35,13 +36,13 @@
       background: #0e152b;
     }
     header h1 { margin: 0; font-size: 1.25rem; font-weight: 600; }
-    .sub { color: var(--muted); font-size: 0.85rem; }
-    main { padding: 22px 28px; max-width: 1360px; margin: 0 auto; }
+    .sub { color: var(--muted); font-size: 0.83rem; }
+    main { padding: 22px 28px; max-width: 1400px; margin: 0 auto; }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
       gap: 14px;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
     }
     .card {
       background: var(--panel);
@@ -49,24 +50,24 @@
       border-radius: 10px;
       padding: 15px 17px;
     }
-    .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .label { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; }
     .value { font-size: 1.5rem; font-weight: 700; margin-top: 6px; color: var(--accent); }
     .two-col {
       display: grid;
       grid-template-columns: 1.25fr 1fr;
       gap: 18px;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
     }
     @media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }
     h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 600; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
-    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 8px 7px; border-bottom: 1px solid var(--border); }
     th { color: var(--muted); font-weight: 600; }
     .pill {
       display: inline-block;
       padding: 2px 9px;
       border-radius: 999px;
-      font-size: 0.75rem;
+      font-size: 0.73rem;
       font-weight: 600;
     }
     .pill-ok { background: rgba(34,197,94,.16); color: var(--ok); }
@@ -91,21 +92,44 @@
       padding: 8px 13px;
       font-weight: 600;
       cursor: pointer;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
     }
     button.danger { background: var(--err); color: #fff; }
+    button.warn { background: var(--warn); color: #161005; }
     button.secondary { background: #26345d; color: var(--text); }
     pre {
       background: #080d1d;
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 12px;
-      font-size: 0.8rem;
+      font-size: 0.79rem;
       overflow-x: auto;
-      max-height: 220px;
+      max-height: 200px;
       white-space: pre-wrap;
     }
     .links a { color: var(--accent); text-decoration: none; margin-left: 14px; font-size: 0.85rem; }
+    .spark-wrap {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      height: 76px;
+      padding: 10px 6px 4px;
+      background: #080d1d;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 14px;
+    }
+    .spark-bar {
+      flex: 1;
+      min-width: 10px;
+      max-width: 28px;
+      border-radius: 4px 4px 0 0;
+      background: var(--accent);
+      position: relative;
+    }
+    .spark-bar.failover { background: var(--warn); }
+    .spark-bar.blocked { background: var(--err); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.77rem; }
   </style>
 </head>
 <body>
@@ -127,10 +151,10 @@
       <div class="card"><div class="label">Total Requests</div><div class="value" id="kpi-reqs">0</div></div>
       <div class="card"><div class="label">Avg TTFT</div><div class="value" id="kpi-ttft">--</div></div>
       <div class="card"><div class="label">Avg Throughput</div><div class="value" id="kpi-tps">--</div></div>
-      <div class="card"><div class="label">Guardrail Blocks</div><div class="value" id="kpi-blocks">0</div></div>
-      <div class="card"><div class="label">Failovers</div><div class="value" id="kpi-failovers">0</div></div>
+      <div class="card"><div class="label">Guardrail Blocks</div><div class="value" id="kpi-blocks" style="color:var(--err)">0</div></div>
+      <div class="card"><div class="label">Failovers</div><div class="value" id="kpi-failovers" style="color:var(--warn)">0</div></div>
       <div class="card"><div class="label">Total Spend (USD)</div><div class="value" id="kpi-cost">$0.00</div></div>
-      <div class="card"><div class="label">Spot GPU Savings</div><div class="value" id="kpi-savings">$0.00</div></div>
+      <div class="card"><div class="label">Spot GPU Savings</div><div class="value" id="kpi-savings" style="color:var(--ok)">$0.00</div></div>
     </section>
 
     <div class="two-col">
@@ -153,7 +177,7 @@
       </section>
 
       <section class="card" aria-label="Live inference playground">
-        <h2>Interactive Inference &amp; Security Test</h2>
+        <h2>Interactive Inference, Security &amp; Chaos Test</h2>
         <div class="controls">
           <select id="model-select" aria-label="Model">
             <option value="llama-3.1-8b-instruct">llama-3.1-8b-instruct</option>
@@ -165,11 +189,25 @@
         <div class="controls" style="margin-top:10px;">
           <button onclick="sendTest(false)">Stream Completion (SSE)</button>
           <button class="danger" onclick="sendTest(true)">Test Prompt Injection</button>
-          <button class="secondary" onclick="refreshSummary()">Refresh Now</button>
+          <button class="warn" onclick="toggleFault(true)">Simulate Spot 503</button>
+          <button class="secondary" onclick="toggleFault(false)">Restore Primary</button>
         </div>
-        <pre id="output-box">Click "Stream Completion (SSE)" or "Test Prompt Injection" to test live traffic...</pre>
+        <pre id="output-box">Click "Stream Completion (SSE)", "Test Prompt Injection", or "Simulate Spot 503" to watch live failover &amp; guardrails...</pre>
       </section>
     </div>
+
+    <section class="card" aria-label="Recent request telemetry">
+      <h2>Recent TTFT Latency Trend &amp; Audit Trace Feed</h2>
+      <div class="spark-wrap" id="sparkline" title="Blue=Primary, Amber=Failover, Red=Blocked"></div>
+      <table>
+        <thead>
+          <tr>
+            <th>UTC</th><th>Event</th><th>Model</th><th>Target</th><th>Failover</th><th>TTFT</th><th>TPS</th><th>Cost (USD)</th><th>OTel Trace ID</th>
+          </tr>
+        </thead>
+        <tbody id="events-body"></tbody>
+      </table>
+    </section>
   </main>
 
   <script>
@@ -200,8 +238,52 @@
           `<tr><td><strong>${t.tenant_id}</strong></td><td>${t.rpm_used}/${t.rpm_limit}</td><td>${t.tpm_used}/${t.tpm_limit}</td><td>$${t.monthly_spend_usd.toFixed(6)}</td><td>$${t.remaining_budget_usd.toFixed(4)}</td></tr>`
         ).join('');
         document.getElementById('tenants-body').innerHTML = tRows;
+
+        const events = data.recent_events || [];
+        const maxTtft = Math.max(100, ...events.map(e => e.ttft_ms || 40));
+        const spark = [...events].reverse().map(e => {
+          const h = e.ttft_ms ? Math.max(18, Math.round((e.ttft_ms / maxTtft) * 100)) : 24;
+          const cls = e.event_type === 'guardrail_blocked' ? 'blocked' : (e.failover ? 'failover' : '');
+          return `<div class="spark-bar ${cls}" style="height:${h}%" title="${e.event_type} | ${e.target} | ${e.ttft_ms ?? 0}ms"></div>`;
+        }).join('');
+        document.getElementById('sparkline').innerHTML = spark || '<span class="sub">No requests recorded yet</span>';
+
+        const evRows = events.map(e => {
+          const evPill = e.event_type === 'guardrail_blocked'
+            ? '<span class="pill pill-err">BLOCKED</span>'
+            : '<span class="pill pill-ok">200 OK</span>';
+          const foPill = e.failover ? '<span class="pill pill-warn">FAILOVER</span>' : 'No';
+          return `<tr>
+            <td class="mono">${e.timestamp}</td>
+            <td>${evPill}</td>
+            <td>${e.model}</td>
+            <td>${e.target}</td>
+            <td>${foPill}</td>
+            <td>${e.ttft_ms !== null ? e.ttft_ms + ' ms' : '--'}</td>
+            <td>${e.tps !== null ? e.tps + ' tok/s' : '--'}</td>
+            <td>$${e.cost_usd.toFixed(6)}</td>
+            <td class="mono">${e.trace_id.slice(0, 16)}...</td>
+          </tr>`;
+        }).join('');
+        document.getElementById('events-body').innerHTML = evRows;
       } catch (err) {
         console.error(err);
+      }
+    }
+
+    async function toggleFault(inject503) {
+      const box = document.getElementById('output-box');
+      try {
+        const res = await fetch('/v1/observability/fault', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ inject_http_503: inject503 }),
+        });
+        const data = await res.json();
+        box.textContent = `Chaos control updated (${res.status}): ${JSON.stringify(data)}`;
+        refreshSummary();
+      } catch (err) {
+        box.textContent = String(err);
       }
     }
 
@@ -264,4 +346,3 @@
   </script>
 </body>
 </html>
-
