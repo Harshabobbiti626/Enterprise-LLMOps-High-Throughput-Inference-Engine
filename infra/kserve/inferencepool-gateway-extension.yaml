@@ -1,0 +1,31 @@
+apiVersion: inference.networking.x-k8s.io/v1alpha2
+kind: InferencePool
+metadata:
+  name: llama-3-8b-pool
+  namespace: llm-inference
+spec:
+  targetPortNumber: 8000
+  selector:
+    serving.kserve.io/inferenceservice: llama-3-8b
+  extensionRef:
+    name: llama-3-8b-epp
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: llama-3-8b-inference-route
+  namespace: llm-inference
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: inference-gateway
+  rules:
+    - backendRefs:
+        - group: inference.networking.x-k8s.io
+          kind: InferencePool
+          name: llama-3-8b-pool
+      timeouts:
+        request: 300s
+        backendRequest: 300s
+

@@ -1,0 +1,42 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: llama-3-8b
+  namespace: llm-inference
+  annotations:
+    serving.kserve.io/deploymentMode: Standard
+    serving.kserve.io/autoscalerClass: external
+    serving.kserve.io/enable-prometheus-scraping: "true"
+spec:
+  predictor:
+    serviceAccountName: kserve-s3-model-reader
+    minReplicas: 0
+    maxReplicas: 6
+    nodeSelector:
+      workload-type: llm-inference
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+    model:
+      modelFormat:
+        name: vllm
+      runtime: kserve-vllm-runai-streamer
+      storageUri: s3://enterprise-llm-models-prod/meta-llama/Meta-Llama-3.1-8B-Instruct
+      args:
+        - --model=/mnt/models
+        - --served-model-name=meta-llama/Meta-Llama-3.1-8B-Instruct
+        - --tensor-parallel-size=1
+        - --max-model-len=8192
+        - --gpu-memory-utilization=0.90
+        - --max-num-seqs=64
+      resources:
+        requests:
+          cpu: "4"
+          memory: 20Gi
+          nvidia.com/gpu: "1"
+        limits:
+          cpu: "8"
+          memory: 28Gi
+          nvidia.com/gpu: "1"
+

@@ -1,0 +1,39 @@
+groups:
+  - name: llmops_inference_slos
+    rules:
+      - alert: VllmHighTTFTP95
+        expr: histogram_quantile(0.95, sum(rate(vllm:time_to_first_token_seconds_bucket[5m])) by (le, model_name)) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "vLLM TTFT p95 exceeds 800ms SLA ({{ $labels.model_name }})"
+          description: "Prefill queueing or cold-start pressure detected on {{ $labels.model_name }}."
+
+      - alert: VllmKvCacheSaturation
+        expr: avg(vllm:kv_cache_usage_perc) by (model_name) > 0.90
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "vLLM KV-Cache utilization > 90% ({{ $labels.model_name }})"
+          description: "Risk of request preemption or OOM; verify KEDA scale-out and Karpenter GPU quota."
+
+      - alert: GatewayHighFailoverRate
+        expr: sum(rate(gateway_failovers_total[5m])) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High Gateway failover rate to secondary/external providers"
+          description: "Primary Spot GPU pods may be experiencing interruptions or cold starts."
+
+      - alert: GuardrailsPromptInjectionSpike
+        expr: sum(rate(gateway_guardrail_blocks_total[5m])) > 1.0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated prompt injection / jailbreak block rate"
+          description: "Inspect Langfuse security traces for coordinated adversarial probing."
+

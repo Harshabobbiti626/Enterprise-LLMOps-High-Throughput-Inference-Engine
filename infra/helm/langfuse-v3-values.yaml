@@ -1,0 +1,93 @@
+# ==============================================================================
+# Langfuse v3 Self-Hosted Production Helm Values (ClickHouse + Postgres + Redis + S3)
+# Chart: oci://ghcr.io/langfuse/langfuse-k8s/langfuse
+# Prerequisites: Kubernetes >= 1.28, cert-manager, Altinity ClickHouse Operator
+# ==============================================================================
+
+replicaCount:
+  web: 2
+  worker: 2
+
+langfuse:
+  salt:
+    secretKeyRef:
+      name: langfuse-secrets
+      key: salt
+  encryptionKey:
+    secretKeyRef:
+      name: langfuse-secrets
+      key: encryptionKey
+  nextauth:
+    url: "https://langfuse.llmops.internal"
+    secret:
+      secretKeyRef:
+        name: langfuse-secrets
+        key: nextauthSecret
+  features:
+    telemetryEnabled: false
+    signUpDisabled: true
+
+postgresql:
+  deploy: false
+  host: "langfuse-postgres.rds.us-east-1.amazonaws.com"
+  port: 5432
+  auth:
+    username: langfuse
+    database: langfuse
+    existingSecret: langfuse-postgresql-auth
+    secretKeys:
+      userPasswordKey: password
+
+clickhouse:
+  deploy: true
+  replicaCount: 2
+  resources:
+    requests:
+      cpu: "2"
+      memory: 8Gi
+    limits:
+      cpu: "4"
+      memory: 16Gi
+  persistence:
+    enabled: true
+    size: 200Gi
+    storageClass: gp3
+
+redis:
+  deploy: true
+  architecture: replication
+  auth:
+    enabled: true
+    existingSecret: langfuse-redis-auth
+
+s3:
+  deploy: false
+  bucket: "enterprise-llm-models-prod-langfuse-events"
+  region: "us-east-1"
+  eventUpload:
+    prefix: "events/"
+  batchExport:
+    enabled: true
+    prefix: "exports/"
+  mediaUpload:
+    enabled: true
+    prefix: "media/"
+
+web:
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+
+worker:
+  resources:
+    requests:
+      cpu: "1"
+      memory: 2Gi
+    limits:
+      cpu: "4"
+      memory: 4Gi
+

@@ -1,0 +1,44 @@
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: gpu-bottlerocket
+spec:
+  amiFamily: Bottlerocket
+  amiSelectorTerms:
+    - alias: bottlerocket@latest
+  role: KarpenterNodeRole-enterprise-llmops-eks
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: enterprise-llmops-eks
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: enterprise-llmops-eks
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: 20Gi
+        volumeType: gp3
+        encrypted: true
+    - deviceName: /dev/xvdb
+      ebs:
+        volumeSize: 150Gi
+        volumeType: gp3
+        iops: 6000
+        throughput: 500
+        encrypted: true
+  metadataOptions:
+    httpEndpoint: enabled
+    httpProtocolIPv6: disabled
+    httpPutResponseHopLimit: 2
+    httpTokens: required
+  userData: |
+    [settings.kubernetes]
+    device-ownership-from-security-context = true
+    [settings.host-containers.admin]
+    enabled = false
+    [settings.host-containers.control]
+    enabled = true
+  tags:
+    Project: enterprise-llmops
+    ManagedBy: karpenter
+

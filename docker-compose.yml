@@ -1,0 +1,152 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  vllm-primary:
+    build:
+      context: .
+      dockerfile: services/simulator/Dockerfile
+    environment:
+      SIMULATOR_MODEL_NAME: "meta-llama/Meta-Llama-3.1-8B-Instruct"
+      SIMULATOR_BASE_TTFT_MS: "35"
+      SIMULATOR_BASE_ITL_MS: "10"
+      OTEL_SERVICE_NAME: "vllm-primary"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
+    ports:
+      - "8001:8000"
+
+  vllm-secondary:
+    build:
+      context: .
+      dockerfile: services/simulator/Dockerfile
+    environment:
+      SIMULATOR_MODEL_NAME: "mistralai/Mistral-7B-Instruct-v0.3"
+      SIMULATOR_BASE_TTFT_MS: "45"
+      SIMULATOR_BASE_ITL_MS: "12"
+      OTEL_SERVICE_NAME: "vllm-secondary"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
+    ports:
+      - "8002:8000"
+
+  nemo-guardrails:
+    build:
+      context: .
+      dockerfile: services/guardrails/Dockerfile
+    environment:
+      GUARDRAILS_BACKEND: "hybrid"
+      OTEL_SERVICE_NAME: "llmops-guardrails"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
+    ports:
+      - "8081:8081"
+
+  ai-gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    depends_on:
+      redis:
+        condition: service_healthy
+      nemo-guardrails:
+        condition: service_started
+      vllm-primary:
+        condition: service_started
+      vllm-secondary:
+        condition: service_started
+    environment:
+      ENVIRONMENT: "local-docker"
+      BUDGET_STORE_BACKEND: "redis"
+      REDIS_URL: "redis://redis:6379/0"
+      GUARDRAILS_URL: "http://nemo-guardrails:8081"
+      PRIMARY_VLLM_URL: "http://vllm-primary:8000/v1"
+      SECONDARY_VLLM_URL: "http://vllm-secondary:8000/v1"
+      FALLBACK_API_URL: "http://vllm-secondary:8000/v1"
+      OTEL_SERVICE_NAME: "llmops-ai-gateway"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
+    ports:
+      - "8080:8080"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./observability/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    environment:
+      LANGFUSE_HOST: "${LANGFUSE_HOST:-http://langfuse-web:3000}"
+      LANGFUSE_OTEL_AUTH_HEADER: "${LANGFUSE_OTEL_AUTH_HEADER:-Basic cGstbGYtbG9jYWwtZGV2OnNrLWxmLWxvY2FsLWRldg==}"
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8889:8889"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alerts.yaml:/etc/prometheus/alerts.yaml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
+
+  # Optional full self-hosted Langfuse v3 stack (`docker compose --profile langfuse up`)
+  langfuse-postgres:
+    image: postgres:16-alpine
+    profiles: ["langfuse"]
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: langfuse_local_password
+      POSTGRES_DB: langfuse
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  langfuse-clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    profiles: ["langfuse"]
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse_local_password
+
+  langfuse-web:
+    image: langfuse/langfuse:3
+    profiles: ["langfuse"]
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgresql://langfuse:langfuse_local_password@langfuse-postgres:5432/langfuse"
+      CLICKHOUSE_URL: "http://langfuse-clickhouse:8123"
+      CLICKHOUSE_USER: "clickhouse"
+      CLICKHOUSE_PASSWORD: "clickhouse_local_password"
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_CONNECTION_STRING: "redis://redis:6379/1"
+      NEXTAUTH_URL: "http://localhost:3000"
+      NEXTAUTH_SECRET: "${LANGFUSE_NEXTAUTH_SECRET:-local-dev-nextauth-secret-32chars}"
+      SALT: "${LANGFUSE_SALT:-local-dev-langfuse-salt}"
+      ENCRYPTION_KEY: "${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}"
+    ports:
+      - "3000:3000"
+

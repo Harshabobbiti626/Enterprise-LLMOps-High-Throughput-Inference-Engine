@@ -1,0 +1,58 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kserve-s3-model-reader
+  namespace: llm-inference
+  labels:
+    app.kubernetes.io/part-of: enterprise-llmops
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-direct-vllm-bypass
+  namespace: llm-inference
+spec:
+  podSelector:
+    matchLabels:
+      serving.kserve.io/inferenceservice: llama-3-8b
+  policyTypes:
+    - Ingress
+  ingress:
+    # Only AI Gateway, KEDA HTTP Interceptor, and Prometheus scrapers may reach vLLM pods
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ai-gateway
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: llm-observability
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restrict-guardrails-ingress
+  namespace: llm-inference
+spec:
+  podSelector:
+    matchLabels:
+      app: nemo-guardrails
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ai-gateway
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: llm-observability
+      ports:
+        - protocol: TCP
+          port: 8081
+

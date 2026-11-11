@@ -1,0 +1,27 @@
+apiVersion: http.keda.sh/v1alpha1
+kind: HTTPScaledObject
+metadata:
+  name: vllm-llama3-8b-http-activator
+  namespace: llm-inference
+spec:
+  hosts:
+    - llama3-8b.llm-inference.svc.cluster.local
+  pathPrefixes:
+    - /v1/chat/completions
+  scaleTargetRef:
+    name: llama-3-8b-predictor
+    kind: Deployment
+    apiVersion: apps/v1
+    service: llama-3-8b-predictor
+    port: 8000
+  replicas:
+    min: 0
+    max: 6
+  scaledownPeriod: 600
+  scalingMetric:
+    concurrency:
+      targetValue: 16
+  timeouts:
+    request: "300s"
+    responseHeader: "300s"
+

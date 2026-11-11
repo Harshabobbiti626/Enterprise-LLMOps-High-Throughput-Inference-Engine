@@ -1,0 +1,64 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: "vllm-primary"
+          scrape_interval: 5s
+          static_configs:
+            - targets: ["vllm-primary:8000"]
+        - job_name: "vllm-secondary"
+          scrape_interval: 5s
+          static_configs:
+            - targets: ["vllm-secondary:8000"]
+        - job_name: "ai-gateway"
+          scrape_interval: 5s
+          static_configs:
+            - targets: ["ai-gateway:8080"]
+        - job_name: "nemo-guardrails"
+          scrape_interval: 5s
+          static_configs:
+            - targets: ["nemo-guardrails:8081"]
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+  batch:
+    timeout: 2s
+    send_batch_size: 512
+
+exporters:
+  otlphttp/langfuse:
+    endpoint: "${LANGFUSE_HOST:-http://langfuse-web:3000}/api/public/otel"
+    headers:
+      Authorization: "${LANGFUSE_OTEL_AUTH_HEADER}"
+    retry_on_failure:
+      enabled: true
+      initial_interval: 2s
+      max_interval: 30s
+  prometheus:
+    endpoint: "0.0.0.0:8889"
+    resource_to_telemetry_conversion:
+      enabled: true
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/langfuse, debug]
+    metrics:
+      receivers: [otlp, prometheus]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]
+

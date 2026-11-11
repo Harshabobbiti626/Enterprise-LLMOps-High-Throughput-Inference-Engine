@@ -1,0 +1,86 @@
+{
+  "title": "Enterprise LLMOps & High-Throughput Inference Engine",
+  "uid": "enterprise-llmops-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Gateway TTFT p50 / p95 (seconds)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(gateway_ttft_seconds_bucket[1m])) by (le, model))",
+          "legendFormat": "p50 {{model}}"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(gateway_ttft_seconds_bucket[1m])) by (le, model))",
+          "legendFormat": "p95 {{model}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "vLLM KV-Cache Utilization & Queue Depth",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "avg(vllm:kv_cache_usage_perc) by (model_name)",
+          "legendFormat": "KV Cache % {{model_name}}"
+        },
+        {
+          "expr": "sum(vllm:num_requests_waiting) by (model_name)",
+          "legendFormat": "Waiting {{model_name}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Tokens Per Second (Generation Throughput)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(rate(vllm:generation_tokens_total[1m])) by (model_name)",
+          "legendFormat": "TPS {{model_name}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "FinOps Spend & GPU Spot Savings (USD)",
+      "gridPos": { "h": 8, "w": 6, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(gateway_cost_usd_total)",
+          "legendFormat": "Total Spend USD"
+        },
+        {
+          "expr": "sum(gateway_spot_savings_usd_total)",
+          "legendFormat": "Spot Savings USD"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "NeMo Guardrails Blocks & Failover Events",
+      "gridPos": { "h": 8, "w": 6, "x": 18, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(rate(gateway_guardrail_blocks_total[1m])) by (phase)",
+          "legendFormat": "Blocked ({{phase}})"
+        },
+        {
+          "expr": "sum(rate(gateway_failovers_total[1m])) by (to_target)",
+          "legendFormat": "Failover -> {{to_target}}"
+        }
+      ]
+    }
+  ]
+}
+

@@ -1,0 +1,24 @@
+models:
+  - type: main
+    engine: openai
+    model: meta-llama/Meta-Llama-3.1-8B-Instruct
+    parameters:
+      openai_api_base: ${PRIMARY_VLLM_URL:-http://vllm-primary:8000/v1}
+
+rails:
+  config:
+    streaming: true
+    output_chunk_size: 128
+  input:
+    flows:
+      - check prompt injection
+      - check system prompt extraction
+      - check jailbreak patterns
+      - mask sensitive pii
+  output:
+    flows:
+      - check output leakage
+      - mask output pii
+
+streaming: true
+

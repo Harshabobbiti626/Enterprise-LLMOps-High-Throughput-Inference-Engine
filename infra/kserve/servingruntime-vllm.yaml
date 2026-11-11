@@ -1,0 +1,70 @@
+apiVersion: serving.kserve.io/v1alpha1
+kind: ClusterServingRuntime
+metadata:
+  name: kserve-vllm-runai-streamer
+spec:
+  annotations:
+    prometheus.kserve.io/port: "8000"
+    prometheus.kserve.io/path: "/metrics"
+  supportedModelFormats:
+    - name: vllm
+      version: "1"
+      autoSelect: true
+      priority: 1
+  protocolVersions:
+    - v2
+    - open-inference-protocol
+  containers:
+    - name: kserve-container
+      image: vllm/vllm-openai:v0.7.3
+      args:
+        - --port=8000
+        - --host=0.0.0.0
+        - --load-format=runai_streamer
+        - --enable-prefix-caching
+        - --disable-log-requests
+        - --otlp-traces-endpoint=http://otel-collector.llm-observability.svc.cluster.local:4318/v1/traces
+      env:
+        - name: VLLM_USE_V1
+          value: "1"
+        - name: RUNAI_STREAMER_CONCURRENCY
+          value: "16"
+        - name: OTEL_SERVICE_NAME
+          value: "vllm-kserve-worker"
+      ports:
+        - containerPort: 8000
+          name: http
+          protocol: TCP
+      volumeMounts:
+        - name: shm
+          mountPath: /dev/shm
+      lifecycle:
+        preStop:
+          exec:
+            command: ["/bin/sh", "-c", "sleep 25"]
+      startupProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        failureThreshold: 60
+        periodSeconds: 5
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        initialDelaySeconds: 5
+        periodSeconds: 5
+        failureThreshold: 3
+      livenessProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        initialDelaySeconds: 30
+        periodSeconds: 15
+  volumes:
+    - name: shm
+      emptyDir:
+        medium: Memory
+        sizeLimit: 16Gi
+  terminationGracePeriodSeconds: 120
+
